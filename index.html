@@ -80,6 +80,8 @@ $('enter').onclick=async()=>{
 };
 $('out').onclick=()=>location.reload();
 
+const plaque=a=>(a.match(/پلا[کك]\s*:?\s*([0-9۰-۹]+)/)||[])[1];
+const clean=a=>a.replace(/(^|[\s،,])خ\s*\./g,'$1خیابان ').replace(/(^|[\s،,])ک\s*\./g,'$1کوچه ').replace(/(نرسیده به|بعد از|روبروی|روبه‌روی|جنب)[^،,]*[،,]/g,'');
 function makeMap(k){
  if(map)map.remove();
  const view={center:[35.6997,51.338],zoom:12};
@@ -200,7 +202,7 @@ function render(){
   if(it.pos){
    const go=el('a',{href:`https://www.google.com/maps/dir/?api=1&destination=${it.pos}`,target:'_blank',textContent:'مسیریابی'});
    card.append(go);
-   L.marker(it.pos).addTo(layer).bindTooltip(el('span',{textContent:it.name||'بدون نام'}),{permanent:true,direction:'top'});
+   L.marker(it.pos).addTo(layer).bindTooltip(el('span',{textContent:(it.name||'بدون نام')+(plaque(it.address)?' — پلاک '+plaque(it.address):'')}),{permanent:true,direction:'top'});
   }
   $('list').append(card);
  });
@@ -210,13 +212,13 @@ $('geo').onclick=async()=>{
  const nk=$('nkey').value.trim();let miss=0,fail='';
  try{localStorage.setItem('nkey:'+$('who').textContent,nk)}catch(e){}
  say('در حال ثبت…');
- const todo=items.filter(i=>i.address&&(!i.pos||(nk&&!i.src)));
+ const todo=items.filter(i=>i.address&&(!i.pos||(nk&&i.src!=='manual')));
  for(let n=0;n<todo.length;n++){
   say(`جست‌وجوی آدرس ${n+1} از ${todo.length}`);
   let hit;
   if(nk){
    try{
-    const q=todo[n].address, h={headers:{'Api-Key':nk}};
+    const q=clean(todo[n].address), h={headers:{'Api-Key':nk}};
     const xy=o=>o&&typeof o==='object'?(o.x&&o.y?o:Object.values(o).map(xy).find(Boolean)):null;
     let r,j,loc;
     try{
