@@ -33,7 +33,7 @@ a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;fo
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۱۵</small></b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۱۶</small></b><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -229,27 +229,44 @@ $('fpin').onclick=async()=>{
 };
 
 function tidy(a){
- let t=String(a||'').replace(/(استان|شهر)\s*:?\s*تهران\s*[|،,]?/g,' ').replace(/^\s*تهران\s*[.،,]/,'')
-  .replace(/(^|[\s،,.»«])خ\s*\./g,'$1 خیابان ').replace(/(^|[\s،,.»«])ک\s*\./g,'$1 کوچه ')
-  .replace(/[»«؛;|_.,،]+/g,'،').replace(/\s+/g,' ').replace(/\s*،[\s،]*/g,'، ');
- for(const w of['پلاک','واحد','طبقه']){let n=0;t=t.replace(new RegExp(w+'\\s*[0-9۰-۹]+','g'),m=>n++?'':m)}
- return t.replace(/\s1(?=\s*(،|$)|\s+پلاک)/g,'').replace(/\s+/g,' ').replace(/^[،\s]+|[،\s]+$/g,'');
+ // Keep apartment/unit and landmark details; only normalize common OCR noise.
+ return String(a||'').replace(/[\u200e\u200f]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک')
+  .replace(/(^|[\s،,.»«])خ\s*\./g,'$1خیابان ').replace(/(^|[\s،,.»«])ک\s*\./g,'$1کوچه ')
+  .replace(/[»«؛;|_]+/g,'،').replace(/[\t ]+/g,' ').replace(/\s*،[\s،]*/g,'، ')
+  .replace(/^[،\s]+|[،\s]+$/g,'').trim();
 }
 function parse(t){
- const L_=t.replace(/[\u200e\u200f]/g,'').split('\n').map(s=>s.trim()).filter(Boolean);
- const find=w=>L_.findIndex(s=>s.includes(w));
- const after=i=>L_[i].replace(/^.*?(گیرنده|آدرس)\s*:?/,'').trim();
- let name='',address='',i=find('گیرنده'),j=find('آدرس');
- if(i>=0)name=after(i)||L_[i+1]||'';
- if(j>=0){const a=[after(j)];for(const s of L_.slice(j+1)){if(/مرسوله|تحویل|بسته/.test(s))break;a.push(s)}address=a.join(' ').trim()}
- if(!address){
-  const k=L_.findIndex(s=>/خیابان|کوچه|پلاک|بلوار|خ\.|میدان|بزرگراه/.test(s));
-  if(k>=0)address=L_.slice(k,k+2).filter(s=>!/مرسوله|تحویل|بسته/.test(s)).join(' ');
+ const raw=String(t||'').replace(/[\u200e\u200f]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک');
+ const L_=raw.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+ const labelIndex=(re)=>L_.findIndex(s=>re.test(s));
+ const valueOnLine=(line,re)=>line.replace(re,'').replace(/^\s*[:：؛،-]+\s*/,'').trim();
+ const stop=/^(?:تلفن|موبایل|شماره|مرسوله|تحویل|بسته|فرستنده|کد\s*پستی|گیرنده)/;
+ let name='',address='';
+ const ni=labelIndex(/گیرنده/);
+ if(ni>=0){
+  name=valueOnLine(L_[ni],/^.*?گیرنده\s*[:：؛]?/);
+  if(!name && L_[ni+1] && !stop.test(L_[ni+1])) name=L_[ni+1];
  }
- if(!name){const g=L_.find(s=>/یرنده|گیرند/.test(s));if(g)name=g.replace(/^.*?(یرنده|گیرنده|گیرند)\s*[:：؛]?/,'').trim()}
- const st=L_.findIndex(s=>/استان\s*:/.test(s));
- if(st>=0)address=L_.slice(st,st+3).join(' ').split(/کد\s*پستی|گیرنده/)[0].replace(/[،,\s]+$/,'');
- return{name,address:tidy(address),raw:t,tidied:true};
+ const ai=labelIndex(/^آدرس\s*[:：]?/);
+ if(ai>=0){
+  const first=valueOnLine(L_[ai],/^آدرس\s*[:：]?/);
+  const parts=first?[first]:[];
+  for(const line of L_.slice(ai+1)){
+   if(stop.test(line)||/\bDK[0-9A-Z]/i.test(line)||/پرداخت|موفقیت/.test(line))break;
+   parts.push(line);
+  }
+  address=parts.join(' ').trim();
+ }
+ if(!name){
+  const g=L_.find(s=>/گیرنده|گیرند/.test(s));
+  if(g)name=valueOnLine(g,/^.*?(?:گیرنده|گیرند)\s*[:：؛]?/);
+ }
+ if(!address){
+  const k=L_.findIndex(s=>/خیابان|کوچه|پلاک|بلوار|خ\.|میدان|بزرگراه|ونک|جردن/.test(s));
+  if(k>=0)address=L_.slice(k).filter(s=>!stop.test(s)&&!/پرداخت|موفقیت|DK[0-9A-Z]/i.test(s)).slice(0,3).join(' ');
+ }
+ const tel=findTel(raw);
+ return{name:name.replace(/^(?:نام)?\s*[:：]?\s*/,'').trim(),tel,address:tidy(address),raw,tidied:true};
 }
 $('files').onchange=async e=>{
  if(busy)return;
@@ -266,8 +283,8 @@ $('files').onchange=async e=>{
    const it=await list[n](w);
    items.push(it);await save();render();
   }
-  const empty=items.filter(i=>!i.address).length;
-  say(empty?`${empty} مورد بدون آدرس ماند؛ آدرس را دستی بنویسید.`:'خواندن تمام شد.');
+  const empty=items.filter(i=>!i.address).length, noName=items.filter(i=>!i.name).length, noTel=items.filter(i=>!phone(i)).length;
+  say(`خواندن تمام شد: ${list.length} صفحه بررسی شد. ${empty} آدرس، ${noName} نام و ${noTel} شماره نیاز به بررسی دستی دارد.`);
   if($('nkey').value.trim())setTimeout(()=>$('geo').click(),1500);
  }catch(err){say('خواندن عکس ناموفق بود. اینترنت را بررسی کنید.')}
  finally{if(w)await w.terminate();busy=false}
