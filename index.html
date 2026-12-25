@@ -22,12 +22,18 @@ button,.pick{background:var(--blue);color:#fff;border:0;display:block;text-align
 article{background:var(--soft);padding:10px;border-radius:12px;margin:10px 0}
 a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;font-weight:700;text-decoration:none}
 [hidden]{display:none!important}
+.cust header{all:unset;display:flex;gap:10px;align-items:center;font-size:18px}
+.cust i{font-style:normal;background:var(--yellow);color:#17213a;border-radius:50%;width:30px;height:30px;display:grid;place-items:center}
+.cust p{line-height:2;margin:8px 0}
+.cust span{display:inline-block;border:1px solid #8896b3;border-radius:8px;padding:2px 10px}
+.leaflet-popup-content{width:230px!important;line-height:1.8;text-align:right;font-family:Vazirmatn,Tahoma,sans-serif}
+.leaflet-popup-content p{margin:6px 0}
 #app.home #map,#app.home #live,#app.home #upd,#app.home #all,#app.home #keys,#app.home #geo,#app.home #list,#app.home #tohome{display:none}
 #app:not(.home) :is(#tomap,#pastebox,#summary){display:none}
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۱۲</small></b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۱۳</small></b><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -221,6 +227,13 @@ $('fpin').onclick=async()=>{
  }catch(e){m('ورود با اثر انگشت انجام نشد. با رمز وارد شوید.')}
 };
 
+function tidy(a){
+ let t=String(a||'').replace(/(استان|شهر)\s*:?\s*تهران\s*[|،,]?/g,' ').replace(/^\s*تهران\s*[.،,]/,'')
+  .replace(/(^|[\s،,.»«])خ\s*\./g,'$1 خیابان ').replace(/(^|[\s،,.»«])ک\s*\./g,'$1 کوچه ')
+  .replace(/[»«؛;|_.,،]+/g,'،').replace(/\s+/g,' ').replace(/\s*،[\s،]*/g,'، ');
+ for(const w of['پلاک','واحد','طبقه']){let n=0;t=t.replace(new RegExp(w+'\\s*[0-9۰-۹]+','g'),m=>n++?'':m)}
+ return t.replace(/\s+/g,' ').replace(/^[،\s]+|[،\s]+$/g,'');
+}
 function parse(t){
  const L_=t.replace(/[\u200e\u200f]/g,'').split('\n').map(s=>s.trim()).filter(Boolean);
  const find=w=>L_.findIndex(s=>s.includes(w));
@@ -234,7 +247,7 @@ function parse(t){
  }
  const st=L_.findIndex(s=>/استان\s*:/.test(s));
  if(st>=0)address=L_.slice(st,st+3).join(' ').split(/کد\s*پستی|گیرنده/)[0].replace(/[،,\s]+$/,'');
- return{name,address,raw:t};
+ return{name,address:tidy(address),raw:t,tidied:true};
 }
 $('files').onchange=async e=>{
  if(busy)return;
@@ -292,6 +305,7 @@ function el(tag,props){return Object.assign(document.createElement(tag),props)}
 function render(){
  $('list').replaceChildren();layer.clearLayers();summary();
  items.forEach((it,n)=>{
+  if(!it.tidied){it.address=tidy(it.address);it.tidied=true;save()}
   const card=el('article');
   const name=el('input',{value:it.name,placeholder:'نام گیرنده'});
   const ad=el('textarea',{value:it.address,placeholder:'آدرس',rows:3});
@@ -311,7 +325,7 @@ function render(){
    const go=el('a',{href:nshn(it.pos),target:'_blank',textContent:'باز کردن در اپ نشان'});
    card.append(go);
    const box=info(it);
-   L.marker(it.pos).addTo(layer).bindPopup(box).on('popupopen',e=>route(it,box,e.popup)).bindTooltip(el('span',{textContent:(it.name||'بدون نام')+(plaque(it.address)?' — پلاک '+plaque(it.address):'')}),{permanent:true,direction:'top',interactive:true});
+   L.marker(it.pos).addTo(layer).bindPopup(box).on('popupopen',e=>route(it,box,e.popup)).bindTooltip(el('span',{textContent:(n+1)+'. '+(it.name||'بدون نام')}),{permanent:true,direction:'top',interactive:true});
   }
   $('list').append(card);
  });
@@ -397,9 +411,11 @@ function view(home){
 }
 $('tomap').onclick=()=>view(false);$('tohome').onclick=()=>{view(true);summary()};
 function summary(){
- $('summary').replaceChildren(...items.map(it=>{
-  const c=el('article'),n=phone(it);
-  c.append(el('b',{textContent:it.name||'بدون نام'}),el('p',{textContent:it.address||'بدون آدرس'}));
+ $('summary').replaceChildren(...items.map((it,i)=>{
+  const c=el('article',{className:'cust'}),n=phone(it),head=el('header');
+  head.append(el('i',{textContent:i+1}),el('b',{textContent:it.name||'بدون نام'}));
+  c.append(head,el('p',{textContent:it.address||'بدون آدرس'}));
+  if(plaque(it.address))c.append(el('span',{textContent:'پلاک '+plaque(it.address)}));
   if(n)c.append(callLink(n));
   else{const f=el('input',{type:'tel',placeholder:'شماره مشتری را وارد کنید'});f.onchange=()=>{it.tel=f.value;save();render()};c.append(f)}
   const edit=el('button',{className:'alt',textContent:'ویرایش / نمایش روی نقشه'});
