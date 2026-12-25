@@ -82,7 +82,7 @@ a.pick,.leaflet-container a.pick{
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۱۹</small></b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۲۰</small></b><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -287,11 +287,18 @@ $('fpin').onclick=async()=>{
 };
 
 function tidy(a){
- // Keep apartment/unit and landmark details; only normalize common OCR noise.
- return String(a||'').replace(/[\u200e\u200f]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک')
-  .replace(/(^|[\s،,.»«])خ\s*\./g,'$1خیابان ').replace(/(^|[\s،,.»«])ک\s*\./g,'$1کوچه ')
-  .replace(/[»«؛;|_]+/g,'،').replace(/[\t ]+/g,' ').replace(/\s*،[\s،]*/g,'، ')
-  .replace(/^[،\s]+|[،\s]+$/g,'').trim();
+ let s=String(a||'').replace(/[\u200e\u200f]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک');
+ s=s.replace(/استان\s*[:：]?\s*تهران/gi,'').replace(/شهر\s*[:：]?\s*تهران/gi,'تهران')
+  .replace(/کد\s*پستی\s*[:：]?\s*[0-9۰-۹٠-٩\s-]*/gi,'')
+  .replace(/\bDK[0-9A-Z_-]+\b/gi,'')
+  .replace(/(?:شماره\s*)?(?:تلفن|موبایل|همراه)\s*[:：]?\s*[0-9۰-۹٠-٩\s-]*/g,'')
+  .replace(/[0-9۰-۹٠-٩]{8,}/g,'')
+  .replace(/(^|[\s،,.»«])خ\s*\./g,'$1خیابان ')
+  .replace(/(^|[\s،,.»«])ک\s*\./g,'$1کوچه ')
+  .replace(/[»«؛;|_]+/g,'،').replace(/[\t ]+/g,' ')
+  .replace(/\s*،[\s،]*/g,'، ').replace(/^[،\s]+|[،\s]+$/g,'')
+  .replace(/(?:وی|واحد)\s*$/g,'').trim();
+ return s;
 }
 function parse(t){
  const raw=String(t||'').replace(/[\u200e\u200f]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک');
@@ -312,15 +319,21 @@ function parse(t){
  }
  // فقط شماره موبایلِ صریحاً منتسب به مشتری پذیرفته می‌شود.
  const tel=findTel(raw);
- const ai=labelIndex(/^آدرس\s*[:：]?/);
- if(ai>=0){
-  const first=valueOnLine(L_[ai],/^آدرس\s*[:：]?/);
-  const parts=first?[first]:[];
-  for(const line of L_.slice(ai+1)){
-   if(isLabel(line)||/\bDK[0-9A-Z]/i.test(line)||/پرداخت|موفقیت/.test(line))break;
-   parts.push(line);
+ const addrClue=/خیابان|کوچه|بلوار|میدان|بزرگراه|پلاک|طبقه|واحد|شهرک|قیطریه|ونک|جردن|زعفرانیه|سعادت.?آباد|پردیس|میرداماد|سعادت آباد|قلندری|میرزاپور|سرزیبی/i;
+ const candidates=[];
+ for(const line0 of L_){
+  let line=line0.replace(/استان\s*[:：]?\s*تهران/g,'').replace(/شهر\s*[:：]?\s*تهران/g,'تهران');
+  if(/کد\s*پستی|تلفن|موبایل|همراه|مرسوله|پرداخت|فرستنده|گیرنده|DK[0-9A-Z]/i.test(line))continue;
+  line=line.replace(/[0-9۰-۹٠-٩]{8,}/g,'').trim();
+  if(addrClue.test(line))candidates.push(line);
+ }
+ if(candidates.length) address=candidates.join('، ');
+ if(!address){
+  const ai=labelIndex(/^آدرس\s*[:：]?/);
+  if(ai>=0){
+   const first=valueOnLine(L_[ai],/^آدرس\s*[:：]?/);
+   if(first&&!/کد\s*پستی|تلفن|موبایل/i.test(first))address=first;
   }
-  address=parts.join(' ').trim();
  }
  if(!name){
   const g=L_.findIndex(s=>/گیرنده|گیرند/.test(s));
@@ -352,7 +365,7 @@ $('files').onchange=async e=>{
   }
   const empty=items.filter(i=>!i.address).length, noName=items.filter(i=>!i.name).length, noTel=items.filter(i=>!phone(i)).length;
   say(`خواندن تمام شد: ${list.length} صفحه بررسی شد. ${empty} آدرس، ${noName} نام و ${noTel} شماره نیاز به بررسی دستی دارد.`);
-  if($('nkey').value.trim())setTimeout(()=>$('geo').click(),1500);
+  // مکان‌یابی خودکار خاموش است؛ ابتدا آدرس را بازبینی و سپس مکان را ثبت کنید.
  }catch(err){say('خواندن عکس ناموفق بود. اینترنت را بررسی کنید.')}
  finally{if(w)await w.terminate();busy=false}
 };
@@ -430,45 +443,38 @@ function render(){
  });
 }
 $('geo').onclick=async()=>{
- if(busy)return;busy=true;
- const nk=$('nkey').value.trim();let miss=0,fail='';
+ if(busy)return;
+ const nk=$('nkey').value.trim();
+ const todo=items.filter(i=>i.address&&(!i.pos||i.src!=='manual'));
+ if(!todo.length)return say('آدرسی برای مکان‌یابی وجود ندارد؛ یا مکان‌ها قبلاً دستی ثبت شده‌اند.');
+ if(!nk)return say('برای مکان‌یابی خودکار، کلید API نشان را وارد کنید. برای دقت بیشتر می‌توانید هر مشتری را با لمس محل روی نقشه دستی پین کنید.');
+ busy=true;let miss=0;
  try{localStorage.setItem('nkey:'+$('who').textContent,nk)}catch(e){}
- say('در حال ثبت…');
- const todo=items.filter(i=>i.address&&(!i.pos||(nk&&i.src!=='manual')));
  for(let n=0;n<todo.length;n++){
-  say(`جست‌وجوی آدرس ${n+1} از ${todo.length}`);
-  let hit;
-  if(nk){
-   try{
-    const q=clean(todo[n].address), h={headers:{'Api-Key':nk}};
-    const xy=o=>o&&typeof o==='object'?(o.x&&o.y?o:Object.values(o).map(xy).find(Boolean)):null;
-    let r,j,loc;
-    try{
-     r=await fetch('https://api.neshan.org/geocoding/v1/plus?json='+encodeURIComponent(JSON.stringify({address:'تهران '+q,city:'تهران'})),h);
-     if(r.ok)loc=xy(await r.json());
-    }catch(e){}
-    if(!loc){
-     r=await fetch('https://api.neshan.org/v6/geocoding?address='+encodeURIComponent('تهران '+q),h);
-     j=await r.json();if(r.ok)loc=xy(j);
-    }
-    if(loc){todo[n].pos=[+loc.y,+loc.x];todo[n].src='neshan';await save();render()}
-    else{miss++;fail=' خطای نشان: '+r.status+' '+(j&&j.message||'')}
-   }catch(e){miss++;fail=' اتصال به نشان برقرار نشد.'}
-   continue;
-  }
-  const parts=todo[n].address.split(/[،,]/);
+  const it=todo[n],q=clean(it.address);
+  say(`پیشنهاد مکان ${n+1} از ${todo.length}؛ آدرس کامل ارسال می‌شود`);
   try{
-   while(parts.length&&!hit){
-    const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ir&q='+encodeURIComponent(parts.join('، ')));
-    hit=(await r.json())[0];parts.pop();
-    await new Promise(f=>setTimeout(f,1100));
-   }
-  }catch(e){}
-  if(hit){todo[n].pos=[+hit.lat,+hit.lon];await save();render()}else miss++;
+   const url='https://api.neshan.org/v6/geocoding?address='+encodeURIComponent(q);
+   const r=await fetch(url,{headers:{'Api-Key':nk}});
+   const j=await r.json();
+   const find=o=>{
+    if(!o||typeof o!=='object')return null;
+    if(typeof o.x==='number'&&typeof o.y==='number')return o;
+    for(const v of Object.values(o)){const z=find(v);if(z)return z}
+    return null;
+   };
+   const loc=find(j);
+   if(!r.ok||!loc||!Number.isFinite(+loc.x)||!Number.isFinite(+loc.y)){miss++;continue}
+   const lat=+loc.y,lng=+loc.x;
+   if(lat<35.3||lat>36.1||lng<50.9||lng>52.0){miss++;continue}
+   it.pos=[lat,lng];it.src='neshan-review';
+   await save();render();
+  }catch(e){miss++}
  }
  busy=false;
- say(!items.some(i=>i.address)?'هیچ آدرسی برای ثبت نیست.':miss?`${miss} آدرس پیدا نشد؛ دستی انتخاب کنید.`+fail:'پین‌ها تقریبی‌اند؛ قبل از حرکت بررسی کنید.');
- const p=items.filter(i=>i.pos).map(i=>i.pos);if(p.length)map.fitBounds(p,{padding:[40,40],maxZoom:16});
+ say(miss?`${miss} مکان با اطمینان کافی پیدا نشد. پین‌های پیشنهادی را بررسی کنید و در صورت خطا روی نقشه محل درست را لمس کنید.`:'مکان‌ها فقط پیشنهاد هستند؛ هر پین را با آدرس تطبیق دهید و در صورت خطا دستی اصلاح کنید.');
+ const pts=items.filter(i=>i.pos).map(i=>i.pos);
+ if(pts.length)map.fitBounds(pts,{padding:[40,40],maxZoom:15});
 };
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 for(const id of['mkey','nkey'])$(id).addEventListener('input',()=>{try{localStorage.setItem(id,$(id).value.trim())}catch(e){}});
