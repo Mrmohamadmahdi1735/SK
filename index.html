@@ -83,10 +83,25 @@ a.pick,.leaflet-container a.pick{
 #out{margin-top:auto}
 @media(min-width:600px){main{padding:24px 20px 40px}header{padding-inline:24px}}
 
+#theme{width:auto;margin:0;margin-inline-start:auto;padding:8px 13px;background:#ffffff1f;border:1px solid #ffffff55;box-shadow:none;font-size:14px}
+header #who{margin-inline-start:10px}
+html.light{--bg:#f3f6fb;--fg:#14233a;--line:#c3d0e2;--field:#fff;color-scheme:light}
+.light body{background:radial-gradient(ellipse at 50% -15%,#d6e8fb 0%,var(--bg) 58%)}
+.light input::placeholder,.light textarea::placeholder{color:#66758d}
+.light button.alt{background:#e4ecf7;color:#14233a;border-color:#b4c4da}
+.light article{background:#fff;border-color:#cdd9e9;box-shadow:0 6px 18px #1b385818}
+.light details{background:#fff;border-color:#cdd9e9}
+.light summary{color:#173f67}
+.light a{color:#096f80}
+.light a.pick{color:#fff}
+.light :is(#status,#gstat,#gmsg){color:#0b6b60}
+.light .cust span{background:#e9f0fa;border-color:#b4c4da}
+.light .leaflet-popup-content-wrapper,.light .leaflet-popup-tip{background:#fff;color:#14233a}
+.light .leaflet-control-zoom a{background:#fff!important;color:#14233a!important;border-color:#c3d0e2!important}
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۲۱</small></b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۲۲</small></b><button id="theme" type="button"></button><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -132,6 +147,15 @@ a.pick,.leaflet-container a.pick{
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), enc=new TextEncoder();
+// حالت شب / روز
+function setTheme(light){
+ document.documentElement.classList.toggle('light',light);
+ $('theme').textContent=light?'🌙 شب':'☀️ روز';
+ document.querySelector('meta[name=theme-color]').content=light?'#173f67':'#102744';
+}
+let saved='';try{saved=localStorage.getItem('theme')}catch(e){}
+setTheme(saved==='light');
+$('theme').onclick=()=>{const light=!document.documentElement.classList.contains('light');setTheme(light);try{localStorage.setItem('theme',light?'light':'dark')}catch(e){}};
 let items=[],key,salt,store,map,layer,placing=null,busy=false;
 const b64=a=>{let s='';new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
 const un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
