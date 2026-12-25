@@ -35,6 +35,8 @@ article{background:var(--soft);padding:10px;border-radius:12px;margin:10px 0}
  <label class="pick">افزودن عکس‌ها (تا ۱۰۰ تا)<input id="files" type="file" accept="image/*" multiple hidden></label>
  <p id="status" role="status"></p>
  <div id="map"></div>
+ <input id="mkey" type="password" placeholder="کلید نقشه وب نشان (web…)">
+ <button id="mshow" class="alt">نمایش نقشه نشان</button>
  <input id="nkey" type="password" placeholder="کلید API نشان (Geocoding)">
  <button id="geo">ثبت آدرس‌ها روی نقشه</button>
  <p id="gstat" role="status"></p>
@@ -70,16 +72,40 @@ $('enter').onclick=async()=>{
   if(!old)await save();
  }catch(e){return alert('رمز نادرست است یا این مرورگر ذخیره امن را پشتیبانی نمی‌کند')}
  pw=p;$('pass').value='';$('who').textContent=u;$('login').hidden=true;$('app').hidden=false;
- if(!map){
-  map=L.map('map').setView([35.6997,51.338],12);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:19}).on('tileerror',()=>say('بخشی از نقشه بارگیری نشد. اینترنت را بررسی کنید.')).addTo(map);
-  layer=L.layerGroup().addTo(map);
-  map.on('click',e=>{if(placing){placing.pos=[e.latlng.lat,e.latlng.lng];placing.src='manual';placing=null;say('مکان ثبت شد');save();render()}});
- }
+ try{$('mkey').value=localStorage.getItem('mkey:'+u)||''}catch(e){}
+ if(!map)makeMap();
+ if($('mkey').value)setTimeout(()=>$('mshow').click());
  map.invalidateSize();render();
  try{$('nkey').value=localStorage.getItem('nkey:'+u)||''}catch(e){}
 };
 $('out').onclick=()=>location.reload();
+
+function makeMap(k){
+ if(map)map.remove();
+ const view={center:[35.6997,51.338],zoom:12};
+ if(k)map=new L.Map('map',{key:k,maptype:'neshan',poi:true,...view});
+ else{
+  map=L.map('map',view);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:19}).addTo(map);
+ }
+ layer=L.layerGroup().addTo(map);
+ map.on('click',e=>{if(placing){placing.pos=[e.latlng.lat,e.latlng.lng];placing.src='manual';placing=null;say('مکان ثبت شد');save();render()}});
+}
+let sdk;
+const loadSdk=()=>sdk||(sdk=new Promise((ok,no)=>{
+ const base='https://static.neshan.org/sdk/leaflet/v1.9.4/neshan-sdk/v1.0.8/';
+ document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href:base+'index.css'}));
+ const j=Object.assign(document.createElement('script'),{src:base+'index.js',onload:ok,onerror:()=>{sdk=null;no()}});
+ document.head.append(j);
+}));
+$('mshow').onclick=async()=>{
+ const k=$('mkey').value.trim();if(!k)return say('کلید نقشه وب را وارد کنید.');
+ try{
+  await loadSdk();makeMap(k);render();
+  try{localStorage.setItem('mkey:'+$('who').textContent,k)}catch(e){}
+  say('نقشه نشان باز شد. اگر خاکستری است، کلید و دامنه را بررسی کنید.');
+ }catch(e){makeMap();render();say('نقشه نشان بارگیری نشد. VPN را خاموش کنید و دوباره بزنید.')}
+};
 
 let pw='';
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
