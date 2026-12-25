@@ -33,7 +33,7 @@ a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;fo
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۱۴</small></b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۱۵</small></b><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -52,7 +52,7 @@ a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;fo
  <p id="fpmsg" role="status"></p>
 </section>
 <section id="app" class="home" hidden>
- <label class="pick">افزودن عکس‌ها (تا ۱۰۰ تا)<input id="files" type="file" accept="image/*" multiple hidden></label>
+ <label class="pick">افزودن عکس یا PDF (تا ۱۰۰ مورد)<input id="files" type="file" accept="image/*,application/pdf" multiple hidden></label>
  <p id="status" role="status"></p>
  <button id="tomap">نمایش نقشه</button>
  <button id="tohome" class="alt">بازگشت به لیست مشتری‌ها</button>
@@ -79,6 +79,7 @@ a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;fo
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), enc=new TextEncoder();
 let items=[],key,salt,store,map,layer,placing=null,busy=false;
@@ -252,15 +253,17 @@ function parse(t){
 }
 $('files').onchange=async e=>{
  if(busy)return;
- const files=[...e.target.files].slice(0,100-items.length);e.target.value='';
+ const picked=[...e.target.files];e.target.value='';
+ const files=picked.slice(0,100-items.length);
  if(!files.length)return say('ظرفیت ۱۰۰ مرسوله پر است');
  busy=true;let w;
  try{
   say('آماده‌سازی متن‌خوان…');
   w=await Tesseract.createWorker('fas');
-  for(let n=0;n<files.length;n++){
-   say(`خواندن عکس ${n+1} از ${files.length}`);
-   const it=await read(w,files[n]);
+  const list=(await jobs(files)).slice(0,100-items.length);
+  for(let n=0;n<list.length;n++){
+   say(`خواندن مورد ${n+1} از ${list.length}`);
+   const it=await list[n](w);
    items.push(it);await save();render();
   }
   const empty=items.filter(i=>!i.address).length;
@@ -290,6 +293,26 @@ async function zoomTel(w,file){
  const t=latin((await w.recognize(z)).data.text).replace(/\D/g,'');
  await w.setParameters({tessedit_pageseg_mode:'3'});
  const m=t.match(/9\d{9}/);return m?'0'+m[0]:'';
+}
+// هر صفحه PDF یک مشتری: اول متن خود PDF، اگر ناخوانا بود از روی تصویر صفحه
+async function jobs(files){
+ const out=[];
+ for(const f of files){
+  if(f.type!=='application/pdf'&&!/\.pdf$/i.test(f.name)){out.push(async w=>read(w,f));continue}
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+  for(let n=1;n<=doc.numPages;n++)out.push(async w=>{
+   const page=await doc.getPage(n);
+   const text=(await page.getTextContent()).items.map(i=>i.str+(i.hasEOL?'\n':' ')).join('').normalize('NFKC').replace(/ي/g,'ی').replace(/ك/g,'ک');
+   const got=parse(text);
+   if(score(text)>=3&&got.name&&got.address)return got;
+   const v=page.getViewport({scale:1}),view=page.getViewport({scale:2200/Math.max(v.width,v.height)});
+   const c=document.createElement('canvas');c.width=view.width;c.height=view.height;
+   await page.render({canvasContext:c.getContext('2d'),viewport:view}).promise;
+   return read(w,await new Promise(ok=>c.toBlob(ok,'image/png')));
+  });
+ }
+ return out;
 }
 async function read(w,file){
  let best='',top=-1;
