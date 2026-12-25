@@ -381,8 +381,11 @@ async function read(w,file){
   if(n>=3)break;
  }
  if(!findTel(best)){const t=await zoomTel(w,file);if(t)best+='\nتلفن '+t}
- if(!findTel(best))best+='\n'+(await w.recognize(file)).data.text;
- return parse(best);
+ // متن اضافه فقط برای پیدا کردن شماره است تا آدرس دوبار و متناقض ثبت نشود
+ let extra='';if(!findTel(best))extra=(await w.recognize(file)).data.text;
+ const got=parse(best);
+ if(extra){got.tel=got.tel||findTel(extra);got.raw+='\n'+extra;if(!got.address)got.address=parse(extra).address}
+ return got;
 }
 function el(tag,props){return Object.assign(document.createElement(tag),props)}
 function render(){
