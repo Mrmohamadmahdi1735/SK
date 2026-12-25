@@ -20,6 +20,7 @@ button,.pick{background:var(--blue);color:#fff;border:0;display:block;text-align
 .alt{background:var(--soft);color:var(--fg)}
 #map{height:60vh;border-radius:12px;margin:10px 0;direction:ltr}
 article{background:var(--soft);padding:10px;border-radius:12px;margin:10px 0}
+a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;font-weight:700;text-decoration:none}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -246,7 +247,7 @@ $('files').onchange=async e=>{
  finally{if(w)await w.terminate();busy=false}
 };
 async function prep(file,deg){
- const img=await createImageBitmap(file),k=2000/Math.max(img.width,img.height);
+ const img=await createImageBitmap(file),k=Math.min(1800/Math.min(img.width,img.height),3600/Math.max(img.width,img.height));
  const w=img.width*k,h=img.height*k,c=document.createElement('canvas');
  c.width=deg?h:w;c.height=deg?w:h;
  const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';
@@ -254,6 +255,19 @@ async function prep(file,deg){
  return c;
 }
 const score=t=>['تلفن','گیرنده','استان','شهر','پلاک','آدرس','واحد','خیابان','خ.'].filter(k=>t.includes(k)).length;
+async function zoomTel(w,file){
+ const c=await prep(file,0),d=(await w.recognize(c)).data;
+ const l=(d.lines||[]).find(l=>/تلفن|لفن|موبایل/.test(l.text));
+ if(!l)return '';
+ const h=l.bbox.y1-l.bbox.y0,z=document.createElement('canvas');
+ z.width=c.width;z.height=h*5;
+ const x=z.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,z.width,z.height);
+ x.drawImage(c,c.width*.5,l.bbox.y1,c.width*.5,h*2.5,0,0,z.width,h*5);
+ await w.setParameters({tessedit_pageseg_mode:'7'});
+ const t=latin((await w.recognize(z)).data.text).replace(/\D/g,'');
+ await w.setParameters({tessedit_pageseg_mode:'3'});
+ const m=t.match(/9\d{9}/);return m?'0'+m[0]:'';
+}
 async function read(w,file){
  let best='',top=-1;
  for(const deg of[0,-90,90,180]){
@@ -261,6 +275,7 @@ async function read(w,file){
   if(n>top){top=n;best=t}
   if(n>=3)break;
  }
+ if(!findTel(best)){const t=await zoomTel(w,file);if(t)best+='\nتلفن '+t}
  if(!findTel(best))best+='\n'+(await w.recognize(file)).data.text;
  return parse(best);
 }
