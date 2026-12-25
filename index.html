@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#17479e">
 <title>پیک‌یار</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap">
@@ -35,6 +38,7 @@ article{background:var(--soft);padding:10px;border-radius:12px;margin:10px 0}
  <label class="pick">افزودن عکس‌ها (تا ۱۰۰ تا)<input id="files" type="file" accept="image/*" multiple hidden></label>
  <p id="status" role="status"></p>
  <div id="map"></div>
+ <button id="live" class="alt">نمایش موقعیت زنده من</button>
  <details id="keys"><summary>کلیدهای نشان</summary>
  <input id="mkey" type="password" placeholder="کلید نقشه وب نشان (web…)">
  <button id="mshow" class="alt">نمایش نقشه نشان</button>
@@ -84,15 +88,30 @@ $('enter').onclick=async()=>{
 $('out').onclick=()=>location.reload();
 
 const plaque=a=>(a.match(/پلا[کك]\s*:?\s*([0-9۰-۹]+)/)||[])[1];
-const clean=a=>a.replace(/(^|[\s،,])خ\s*\./g,'$1خیابان ').replace(/(^|[\s،,])ک\s*\./g,'$1کوچه ').replace(/(نرسیده به|بعد از|روبروی|روبه‌روی|جنب)[^،,]*[،,]/g,'');
+const clean=a=>a.replace(/(استان|شهر)\s*:\s*تهران\s*[|،,]?/g,'').replace(/واحد\s*[0-9۰-۹]+/g,'').replace(/(^|[\s،,])خ\s*\./g,'$1خیابان ').replace(/(^|[\s،,])ک\s*\./g,'$1کوچه ').replace(/(نرسیده به|بعد از|روبروی|روبه‌روی|جنب)[^،,]*[،,]/g,'');
 for(const id of['mkey','nkey'])$(id).oninput=()=>{try{localStorage.setItem(id+':'+$('who').textContent,$(id).value.trim())}catch(e){say('کلید ذخیره نشد')}};
 const latin=t=>t.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const nshn=p=>`https://nshn.ir/?lat=${p[0]}&lng=${p[1]}`;
+const phone=it=>latin(it.tel??((latin(it.raw||'').match(/(?<!\d)09\d{9}(?!\d)/)||[])[0]||'')).replace(/[^\d+]/g,'');
+const callLink=n=>el('a',{href:'tel:'+n,textContent:'📞 تماس با '+n,className:'pick'});
+let watch=null,me=null;
+$('live').onclick=()=>{
+ if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;if(me)me.remove();me=null;$('live').textContent='نمایش موقعیت زنده من';return}
+ if(!navigator.geolocation)return say('مرورگر موقعیت‌یابی ندارد.');
+ let first=true;$('live').textContent='توقف موقعیت زنده';
+ watch=navigator.geolocation.watchPosition(g=>{
+  const at=[g.coords.latitude,g.coords.longitude];
+  if(!me)me=L.circleMarker(at,{radius:9,color:'#fff',weight:3,fillColor:'#e0245e',fillOpacity:1});
+  me.setLatLng(at).addTo(map).bindTooltip('من');
+  if(first){map.setView(at,16);first=false}
+ },()=>say('موقعیت دریافت نشد. GPS و اجازه مکان Chrome را روشن کنید.'),{enableHighAccuracy:true,maximumAge:5000});
+};
 function info(it){
- const box=el('div',{dir:'rtl'}),tel=(latin(it.raw||'').match(/09\d{9}/)||[])[0];
+ const box=el('div',{dir:'rtl'}),tel=phone(it);
  box.append(el('b',{textContent:it.name||'بدون نام'}),el('p',{textContent:it.address}));
  if(plaque(it.address))box.append(el('p',{textContent:'پلاک '+plaque(it.address)}));
- if(tel)box.append(el('a',{href:'tel:'+tel,textContent:'تماس: '+tel}),el('br',{}));
- box.append(el('a',{href:`https://www.google.com/maps/dir/?api=1&destination=${it.pos}`,target:'_blank',textContent:'مسیریابی'}));
+ if(tel)box.append(callLink(tel));
+ box.append(el('a',{href:nshn(it.pos),target:'_blank',textContent:'باز کردن در اپ نشان (پلاک‌ها)'}));
  return box;
 }
 function makeMap(k){
@@ -166,6 +185,8 @@ function parse(t){
   const k=L_.findIndex(s=>/خیابان|کوچه|پلاک|بلوار|خ\.|میدان|بزرگراه/.test(s));
   if(k>=0)address=L_.slice(k,k+2).filter(s=>!/مرسوله|تحویل|بسته/.test(s)).join(' ');
  }
+ const st=L_.findIndex(s=>/استان\s*:/.test(s));
+ if(st>=0)address=L_.slice(st,st+3).join(' ').split(/کد\s*پستی|گیرنده/)[0].replace(/[،,\s]+$/,'');
  return{name,address,raw:t};
 }
 $('files').onchange=async e=>{
@@ -178,11 +199,7 @@ $('files').onchange=async e=>{
   w=await Tesseract.createWorker('fas');
   for(let n=0;n<files.length;n++){
    say(`خواندن عکس ${n+1} از ${files.length}`);
-   let it=parse((await w.recognize(await prep(files[n]))).data.text);
-   if(!it.name||!it.address){
-    const b=parse((await w.recognize(files[n])).data.text);
-    it={name:it.name||b.name,address:it.address||b.address,raw:it.raw+'\n'+b.raw};
-   }
+   const it=await read(w,files[n]);
    items.push(it);await save();render();
   }
   const empty=items.filter(i=>!i.address).length;
@@ -191,11 +208,23 @@ $('files').onchange=async e=>{
  }catch(err){say('خواندن عکس ناموفق بود. اینترنت را بررسی کنید.')}
  finally{if(w)await w.terminate();busy=false}
 };
-async function prep(file){
- const img=await createImageBitmap(file),k=Math.min(2,Math.max(1,1600/img.width));
- const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
- const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(img,0,0,c.width,c.height);
+async function prep(file,deg){
+ const img=await createImageBitmap(file),k=2000/Math.max(img.width,img.height);
+ const w=img.width*k,h=img.height*k,c=document.createElement('canvas');
+ c.width=deg?h:w;c.height=deg?w:h;
+ const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';
+ x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(img,-w/2,-h/2,w,h);
  return c;
+}
+const score=t=>['گیرنده','استان','شهر','پلاک','آدرس','واحد','خیابان','خ.'].filter(k=>t.includes(k)).length;
+async function read(w,file){
+ let best='',top=-1;
+ for(const deg of[0,-90,90,180]){
+  const t=(await w.recognize(await prep(file,deg))).data.text,n=score(t);
+  if(n>top){top=n;best=t}
+  if(n>=3)break;
+ }
+ return parse(best);
 }
 function el(tag,props){return Object.assign(document.createElement(tag),props)}
 function render(){
@@ -211,9 +240,13 @@ function render(){
   const del=el('button',{className:'alt',textContent:'حذف'});
   del.onclick=()=>{items.splice(n,1);save();render()};
   const raw=el('details');raw.append(el('summary',{textContent:'متن خوانده‌شده'}),el('p',{textContent:it.raw}));
-  card.append(name,ad,pin,del,raw);
+  const num=el('input',{value:phone(it),placeholder:'شماره مشتری',type:'tel'});
+  num.onchange=()=>{it.tel=num.value;save();render()};
+  card.append(name,ad,num);
+  if(phone(it))card.append(callLink(phone(it)));
+  card.append(pin,del,raw);
   if(it.pos){
-   const go=el('a',{href:`https://www.google.com/maps/dir/?api=1&destination=${it.pos}`,target:'_blank',textContent:'مسیریابی'});
+   const go=el('a',{href:nshn(it.pos),target:'_blank',textContent:'باز کردن در اپ نشان'});
    card.append(go);
    L.marker(it.pos).addTo(layer).bindPopup(info(it)).bindTooltip(el('span',{textContent:(it.name||'بدون نام')+(plaque(it.address)?' — پلاک '+plaque(it.address):'')}),{permanent:true,direction:'top',interactive:true});
   }
@@ -261,6 +294,7 @@ $('geo').onclick=async()=>{
  say(!items.some(i=>i.address)?'هیچ آدرسی برای ثبت نیست.':miss?`${miss} آدرس پیدا نشد؛ دستی انتخاب کنید.`+fail:'پین‌ها تقریبی‌اند؛ قبل از حرکت بررسی کنید.');
  const p=items.filter(i=>i.pos).map(i=>i.pos);if(p.length)map.fitBounds(p,{padding:[40,40],maxZoom:16});
 };
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
