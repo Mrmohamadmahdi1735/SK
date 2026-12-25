@@ -33,7 +33,7 @@ a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;fo
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۱۳</small></b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۱۴</small></b><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -232,7 +232,7 @@ function tidy(a){
   .replace(/(^|[\s،,.»«])خ\s*\./g,'$1 خیابان ').replace(/(^|[\s،,.»«])ک\s*\./g,'$1 کوچه ')
   .replace(/[»«؛;|_.,،]+/g,'،').replace(/\s+/g,' ').replace(/\s*،[\s،]*/g,'، ');
  for(const w of['پلاک','واحد','طبقه']){let n=0;t=t.replace(new RegExp(w+'\\s*[0-9۰-۹]+','g'),m=>n++?'':m)}
- return t.replace(/\s+/g,' ').replace(/^[،\s]+|[،\s]+$/g,'');
+ return t.replace(/\s1(?=\s*(،|$)|\s+پلاک)/g,'').replace(/\s+/g,' ').replace(/^[،\s]+|[،\s]+$/g,'');
 }
 function parse(t){
  const L_=t.replace(/[\u200e\u200f]/g,'').split('\n').map(s=>s.trim()).filter(Boolean);
@@ -245,6 +245,7 @@ function parse(t){
   const k=L_.findIndex(s=>/خیابان|کوچه|پلاک|بلوار|خ\.|میدان|بزرگراه/.test(s));
   if(k>=0)address=L_.slice(k,k+2).filter(s=>!/مرسوله|تحویل|بسته/.test(s)).join(' ');
  }
+ if(!name){const g=L_.find(s=>/یرنده|گیرند/.test(s));if(g)name=g.replace(/^.*?(یرنده|گیرنده|گیرند)\s*[:：؛]?/,'').trim()}
  const st=L_.findIndex(s=>/استان\s*:/.test(s));
  if(st>=0)address=L_.slice(st,st+3).join(' ').split(/کد\s*پستی|گیرنده/)[0].replace(/[،,\s]+$/,'');
  return{name,address:tidy(address),raw:t,tidied:true};
@@ -414,7 +415,9 @@ function summary(){
  $('summary').replaceChildren(...items.map((it,i)=>{
   const c=el('article',{className:'cust'}),n=phone(it),head=el('header');
   head.append(el('i',{textContent:i+1}),el('b',{textContent:it.name||'بدون نام'}));
-  c.append(head,el('p',{textContent:it.address||'بدون آدرس'}));
+  c.append(head);
+  if(!it.name){const f=el('input',{placeholder:'نام مشتری را وارد کنید'});f.onchange=()=>{it.name=f.value.trim();save();render()};c.append(f)}
+  c.append(el('p',{textContent:tidy(it.address)||'بدون آدرس'}));
   if(plaque(it.address))c.append(el('span',{textContent:'پلاک '+plaque(it.address)}));
   if(n)c.append(callLink(n));
   else{const f=el('input',{type:'tel',placeholder:'شماره مشتری را وارد کنید'});f.onchange=()=>{it.tel=f.value;save();render()};c.append(f)}
