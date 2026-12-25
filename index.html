@@ -33,7 +33,7 @@ a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;fo
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۱۶</small></b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۱۷</small></b><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -240,32 +240,50 @@ function parse(t){
  const L_=raw.split(/\n+/).map(s=>s.trim()).filter(Boolean);
  const labelIndex=(re)=>L_.findIndex(s=>re.test(s));
  const valueOnLine=(line,re)=>line.replace(re,'').replace(/^\s*[:：؛،-]+\s*/,'').trim();
- const stop=/^(?:تلفن|موبایل|شماره|مرسوله|تحویل|بسته|فرستنده|کد\s*پستی|گیرنده)/;
+ const isLabel=s=>/^(?:تلفن|تلفن ثابت|موبایل|شماره|مرسوله|تحویل|بسته|فرستنده|کد\s*پستی|گیرنده|آدرس)\b/.test(s);
  let name='',address='';
+ // گیرنده در قالب دیجی‌کالا معمولاً روی خط بعد از عنوان می‌آید.
  const ni=labelIndex(/گیرنده/);
  if(ni>=0){
   name=valueOnLine(L_[ni],/^.*?گیرنده\s*[:：؛]?/);
-  if(!name && L_[ni+1] && !stop.test(L_[ni+1])) name=L_[ni+1];
+  if(!name){
+   for(const line of L_.slice(ni+1,ni+4)){
+    if(line && !isLabel(line) && !/^(?:تلفن|۰۹|09)/.test(line)){name=line;break;}
+   }
+  }
+ }
+ // شماره تلفن را از خط عنوان و چند خط بعدی استخراج کن؛ فاصله و جداکننده OCR مهم نیست.
+ let tel=findTel(raw);
+ if(!tel){
+  const ti=labelIndex(/تلفن|موبایل|شماره تماس/);
+  if(ti>=0){
+   const candidate=L_.slice(ti,ti+4).join(' ');
+   const digits=latin(candidate).replace(/[^0-9]/g,'');
+   const m=digits.match(/(?:0098|98)?0?9\d{9}/);
+   if(m){let d=m[0];if(d.startsWith('0098'))d='0'+d.slice(4);else if(d.startsWith('98'))d='0'+d.slice(2);else if(!d.startsWith('0'))d='0'+d;tel=d;}
+  }
  }
  const ai=labelIndex(/^آدرس\s*[:：]?/);
  if(ai>=0){
   const first=valueOnLine(L_[ai],/^آدرس\s*[:：]?/);
   const parts=first?[first]:[];
   for(const line of L_.slice(ai+1)){
-   if(stop.test(line)||/\bDK[0-9A-Z]/i.test(line)||/پرداخت|موفقیت/.test(line))break;
+   if(isLabel(line)||/\bDK[0-9A-Z]/i.test(line)||/پرداخت|موفقیت/.test(line))break;
    parts.push(line);
   }
   address=parts.join(' ').trim();
  }
  if(!name){
-  const g=L_.find(s=>/گیرنده|گیرند/.test(s));
-  if(g)name=valueOnLine(g,/^.*?(?:گیرنده|گیرند)\s*[:：؛]?/);
+  const g=L_.findIndex(s=>/گیرنده|گیرند/.test(s));
+  if(g>=0){
+   const rest=valueOnLine(L_[g],/^.*?(?:گیرنده|گیرند)\s*[:：؛]?/);
+   name=rest||L_.slice(g+1).find(s=>s&&!isLabel(s)&&!/پرداخت|موفقیت/.test(s))||'';
+  }
  }
  if(!address){
   const k=L_.findIndex(s=>/خیابان|کوچه|پلاک|بلوار|خ\.|میدان|بزرگراه|ونک|جردن/.test(s));
-  if(k>=0)address=L_.slice(k).filter(s=>!stop.test(s)&&!/پرداخت|موفقیت|DK[0-9A-Z]/i.test(s)).slice(0,3).join(' ');
+  if(k>=0)address=L_.slice(k).filter(s=>!isLabel(s)&&!/پرداخت|موفقیت|DK[0-9A-Z]/i.test(s)).slice(0,4).join(' ');
  }
- const tel=findTel(raw);
  return{name:name.replace(/^(?:نام)?\s*[:：]?\s*/,'').trim(),tel,address:tidy(address),raw,tidied:true};
 }
 $('files').onchange=async e=>{
