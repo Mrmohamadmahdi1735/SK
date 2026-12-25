@@ -22,10 +22,12 @@ button,.pick{background:var(--blue);color:#fff;border:0;display:block;text-align
 article{background:var(--soft);padding:10px;border-radius:12px;margin:10px 0}
 a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;font-weight:700;text-decoration:none}
 [hidden]{display:none!important}
+#app.home #map,#app.home #live,#app.home #upd,#app.home #all,#app.home #keys,#app.home #geo,#app.home #list,#app.home #tohome{display:none}
+#app:not(.home) :is(#tomap,#pastebox,#summary){display:none}
 </style>
 </head>
 <body>
-<header><b>پیک‌یار</b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۱۲</small></b><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -43,9 +45,16 @@ a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;fo
  <button id="fpin" class="alt">ورود با اثر انگشت</button>
  <p id="fpmsg" role="status"></p>
 </section>
-<section id="app" hidden>
+<section id="app" class="home" hidden>
  <label class="pick">افزودن عکس‌ها (تا ۱۰۰ تا)<input id="files" type="file" accept="image/*" multiple hidden></label>
  <p id="status" role="status"></p>
+ <button id="tomap">نمایش نقشه</button>
+ <button id="tohome" class="alt">بازگشت به لیست مشتری‌ها</button>
+ <details id="pastebox"><summary>شماره خوانده نشد؟ متن را بچسبانید</summary>
+  <textarea id="ptext" rows="6" placeholder="متن کپی‌شده از Google Lens"></textarea>
+  <button id="padd">افزودن مشتری از متن</button>
+ </details>
+ <div id="summary"></div>
  <div id="map"></div>
  <button id="upd">به‌روزرسانی موقعیت من</button>
  <button id="all" class="alt">نمایش همه آدرس‌ها</button>
@@ -281,7 +290,7 @@ async function read(w,file){
 }
 function el(tag,props){return Object.assign(document.createElement(tag),props)}
 function render(){
- $('list').replaceChildren();layer.clearLayers();
+ $('list').replaceChildren();layer.clearLayers();summary();
  items.forEach((it,n)=>{
   const card=el('article');
   const name=el('input',{value:it.name,placeholder:'نام گیرنده'});
@@ -381,6 +390,27 @@ $('all').onclick=()=>{
  if(me)pts.push(me.getLatLng());
  map.closePopup();map.fitBounds(pts,{padding:[40,40],maxZoom:16});$('map').scrollIntoView();
  say((items.length-none)+' آدرس روی نقشه'+(none?'، '+none+' مورد بدون مکان':''));
+};
+function view(home){
+ $('app').classList.toggle('home',home);
+ if(!home)setTimeout(()=>{map.invalidateSize();const p=items.filter(i=>i.pos).map(i=>i.pos);if(p.length)map.fitBounds(p,{padding:[40,40],maxZoom:16})});
+}
+$('tomap').onclick=()=>view(false);$('tohome').onclick=()=>{view(true);summary()};
+function summary(){
+ $('summary').replaceChildren(...items.map(it=>{
+  const c=el('article'),n=phone(it);
+  c.append(el('b',{textContent:it.name||'بدون نام'}),el('p',{textContent:it.address||'بدون آدرس'}));
+  if(n)c.append(callLink(n));
+  else{const f=el('input',{type:'tel',placeholder:'شماره مشتری را وارد کنید'});f.onchange=()=>{it.tel=f.value;save();render()};c.append(f)}
+  const edit=el('button',{className:'alt',textContent:'ویرایش / نمایش روی نقشه'});
+  edit.onclick=()=>{view(false);setTimeout(()=>{if(it.pos)map.setView(it.pos,17);else $('list').children[items.indexOf(it)]?.scrollIntoView()},100)};
+  c.append(edit);return c;
+ }));
+}
+$('padd').onclick=async()=>{
+ const t=$('ptext').value.trim();
+ if(!t||items.length>=100)return say('متنی وارد نشده یا ظرفیت پر است.');
+ items.push(parse(t));$('ptext').value='';await save();render();say('مشتری اضافه شد. اطلاعات را بررسی کنید.');
 };
 </script>
 </body>
