@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پیک‌یار</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap">
+<style>
+:root{--bg:#fff;--fg:#17213a;--soft:#eef3fb;--blue:#17479e;--yellow:#ffc20e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10182b;--fg:#eef2fa;--soft:#1c2843;--blue:#3f74d1;color-scheme:dark}}
+body{margin:0;font-family:Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--fg)}
+header{background:var(--blue);color:#fff;padding:14px;border-bottom:5px solid var(--yellow);display:flex;justify-content:space-between;align-items:center}
+main{padding:14px;max-width:700px;margin:auto}
+input,textarea,button,.pick{font:inherit;box-sizing:border-box;width:100%;padding:11px;margin:5px 0;border-radius:10px;border:1px solid #8896b3;background:var(--bg);color:var(--fg)}
+button,.pick{background:var(--blue);color:#fff;border:0;display:block;text-align:center}
+.alt{background:var(--soft);color:var(--fg)}
+#map{height:60vh;border-radius:12px;margin:10px 0;direction:ltr}
+article{background:var(--soft);padding:10px;border-radius:12px;margin:10px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>پیک‌یار</b><span id="who"></span></header>
+<main>
+<section id="login">
+ <p>برای هر نفر حساب جدا. اطلاعات با رمز خودش روی همین گوشی قفل می‌شود. رمز فراموش‌شده قابل بازیابی نیست.</p>
+ <input id="user" placeholder="نام کاربری">
+ <input id="pass" type="password" placeholder="رمز (حداقل ۸ حرف)">
+ <button id="enter">ورود یا ساخت حساب</button>
+ <button id="fpin" class="alt">ورود با اثر انگشت</button>
+ <p id="fpmsg" role="status"></p>
+</section>
+<section id="app" hidden>
+ <label class="pick">افزودن عکس‌ها (تا ۱۰۰ تا)<input id="files" type="file" accept="image/*" multiple hidden></label>
+ <p id="status" role="status"></p>
+ <div id="map"></div>
+ <input id="nkey" type="password" placeholder="کلید API نشان (Geocoding)">
+ <button id="geo">ثبت آدرس‌ها روی نقشه</button>
+ <p id="gstat" role="status"></p>
+ <div id="list"></div>
+ <button class="alt" id="fpon">فعال‌کردن اثر انگشت</button>
+ <button class="alt" id="out">خروج از حساب</button>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), enc=new TextEncoder();
+let items=[],key,salt,store,map,layer,placing=null,busy=false;
+const b64=a=>{let s='';new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
+const un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const say=t=>$('status').textContent=$('gstat').textContent=t;
+
+async function save(){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(items)));
+ try{localStorage.setItem(store,JSON.stringify({salt:b64(salt),iv:b64(iv),data:b64(data)}))}catch(e){say('ذخیره نشد')}
+}
+$('enter').onclick=async()=>{
+ const u=$('user').value.trim(),p=$('pass').value;
+ if(!u||p.length<8)return alert('نام کاربری و رمز حداقل ۸ حرفی لازم است');
+ try{
+  store='peyk:'+u;
+  const old=JSON.parse(localStorage.getItem(store));
+  salt=old?un(old.salt):crypto.getRandomValues(new Uint8Array(16));
+  const base=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);
+  key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  items=old?JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un(old.iv)},key,un(old.data)))):[];
+  if(!old)await save();
+ }catch(e){return alert('رمز نادرست است یا این مرورگر ذخیره امن را پشتیبانی نمی‌کند')}
+ pw=p;$('pass').value='';$('who').textContent=u;$('login').hidden=true;$('app').hidden=false;
+ if(!map){
+  map=L.map('map').setView([35.6997,51.338],12);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:19}).on('tileerror',()=>say('بخشی از نقشه بارگیری نشد. اینترنت را بررسی کنید.')).addTo(map);
+  layer=L.layerGroup().addTo(map);
+  map.on('click',e=>{if(placing){placing.pos=[e.latlng.lat,e.latlng.lng];placing.src='manual';placing=null;say('مکان ثبت شد');save();render()}});
+ }
+ map.invalidateSize();render();
+ try{$('nkey').value=localStorage.getItem('nkey:'+u)||''}catch(e){}
+};
+$('out').onclick=()=>location.reload();
+
+let pw='';
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const fpOk=()=>location.protocol==='https:'&&!!window.PublicKeyCredential;
+const noFp='اثر انگشت فقط وقتی کار می‌کند که اپ روی آدرس https باشد. فعلاً با رمز وارد شوید.';
+async function fpKey(id,fsalt){
+ const c=await navigator.credentials.get({publicKey:{challenge:rnd(32),userVerification:'required',allowCredentials:[{type:'public-key',id}],extensions:{prf:{eval:{first:fsalt}}}}});
+ const out=c.getClientExtensionResults().prf?.results?.first;
+ if(!out)throw new Error('prf');
+ return crypto.subtle.importKey('raw',out,'AES-GCM',false,['encrypt','decrypt']);
+}
+$('fpon').onclick=async()=>{
+ if(!fpOk())return say(noFp);
+ try{
+  const u=$('who').textContent,fsalt=rnd(32),iv=rnd(12);
+  const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'پیک‌یار'},user:{id:rnd(16),name:u,displayName:u},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'},extensions:{prf:{}}}});
+  const k=await fpKey(c.rawId,fsalt);
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(pw));
+  localStorage.setItem('fp:'+u,JSON.stringify({id:b64(c.rawId),fsalt:b64(fsalt),iv:b64(iv),data:b64(data)}));
+  say('اثر انگشت فعال شد');
+ }catch(e){say('فعال نشد. این گوشی یا مرورگر پشتیبانی نمی‌کند یا عملیات لغو شد.')}
+};
+$('fpin').onclick=async()=>{
+ const m=t=>$('fpmsg').textContent=t;
+ if(!fpOk())return m(noFp);
+ try{
+  const f=JSON.parse(localStorage.getItem('fp:'+$('user').value.trim()));
+  if(!f)return m('نام کاربری را بنویسید. بار اول با رمز وارد شوید و اثر انگشت را فعال کنید.');
+  const k=await fpKey(un(f.id),un(f.fsalt));
+  $('pass').value=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un(f.iv)},k,un(f.data)));
+  $('enter').click();
+ }catch(e){m('ورود با اثر انگشت انجام نشد. با رمز وارد شوید.')}
+};
+
+function parse(t){
+ const L_=t.replace(/[\u200e\u200f]/g,'').split('\n').map(s=>s.trim()).filter(Boolean);
+ const find=w=>L_.findIndex(s=>s.includes(w));
+ const after=i=>L_[i].replace(/^.*?(گیرنده|آدرس)\s*:?/,'').trim();
+ let name='',address='',i=find('گیرنده'),j=find('آدرس');
+ if(i>=0)name=after(i)||L_[i+1]||'';
+ if(j>=0){const a=[after(j)];for(const s of L_.slice(j+1)){if(/مرسوله|تحویل|بسته/.test(s))break;a.push(s)}address=a.join(' ').trim()}
+ if(!address){
+  const k=L_.findIndex(s=>/خیابان|کوچه|پلاک|بلوار|خ\.|میدان|بزرگراه/.test(s));
+  if(k>=0)address=L_.slice(k,k+2).filter(s=>!/مرسوله|تحویل|بسته/.test(s)).join(' ');
+ }
+ return{name,address,raw:t};
+}
+$('files').onchange=async e=>{
+ if(busy)return;
+ const files=[...e.target.files].slice(0,100-items.length);e.target.value='';
+ if(!files.length)return say('ظرفیت ۱۰۰ مرسوله پر است');
+ busy=true;let w;
+ try{
+  say('آماده‌سازی متن‌خوان…');
+  w=await Tesseract.createWorker('fas');
+  for(let n=0;n<files.length;n++){
+   say(`خواندن عکس ${n+1} از ${files.length}`);
+   let it=parse((await w.recognize(await prep(files[n]))).data.text);
+   if(!it.name||!it.address){
+    const b=parse((await w.recognize(files[n])).data.text);
+    it={name:it.name||b.name,address:it.address||b.address,raw:it.raw+'\n'+b.raw};
+   }
+   items.push(it);await save();render();
+  }
+  const empty=items.filter(i=>!i.address).length;
+  say(empty?`${empty} مورد بدون آدرس ماند؛ آدرس را دستی بنویسید.`:'خواندن تمام شد.');
+  if($('nkey').value.trim())setTimeout(()=>$('geo').click(),1500);
+ }catch(err){say('خواندن عکس ناموفق بود. اینترنت را بررسی کنید.')}
+ finally{if(w)await w.terminate();busy=false}
+};
+async function prep(file){
+ const img=await createImageBitmap(file),k=Math.min(2,Math.max(1,1600/img.width));
+ const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+ const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(img,0,0,c.width,c.height);
+ return c;
+}
+function el(tag,props){return Object.assign(document.createElement(tag),props)}
+function render(){
+ $('list').replaceChildren();layer.clearLayers();
+ items.forEach((it,n)=>{
+  const card=el('article');
+  const name=el('input',{value:it.name,placeholder:'نام گیرنده'});
+  const ad=el('textarea',{value:it.address,placeholder:'آدرس',rows:3});
+  name.onchange=()=>{it.name=name.value;save();render()};
+  ad.onchange=()=>{it.address=ad.value;delete it.pos;save();render()};
+  const pin=el('button',{className:'alt',textContent:it.pos?'اصلاح مکان روی نقشه':'انتخاب دستی مکان'});
+  pin.onclick=()=>{placing=it;say('روی نقشه محل '+(it.name||'مشتری')+' را لمس کنید');$('map').scrollIntoView()};
+  const del=el('button',{className:'alt',textContent:'حذف'});
+  del.onclick=()=>{items.splice(n,1);save();render()};
+  const raw=el('details');raw.append(el('summary',{textContent:'متن خوانده‌شده'}),el('p',{textContent:it.raw}));
+  card.append(name,ad,pin,del,raw);
+  if(it.pos){
+   const go=el('a',{href:`https://www.google.com/maps/dir/?api=1&destination=${it.pos}`,target:'_blank',textContent:'مسیریابی'});
+   card.append(go);
+   L.marker(it.pos).addTo(layer).bindTooltip(el('span',{textContent:it.name||'بدون نام'}),{permanent:true,direction:'top'});
+  }
+  $('list').append(card);
+ });
+}
+$('geo').onclick=async()=>{
+ if(busy)return;busy=true;
+ const nk=$('nkey').value.trim();let miss=0,fail='';
+ try{localStorage.setItem('nkey:'+$('who').textContent,nk)}catch(e){}
+ say('در حال ثبت…');
+ const todo=items.filter(i=>i.address&&(!i.pos||(nk&&!i.src)));
+ for(let n=0;n<todo.length;n++){
+  say(`جست‌وجوی آدرس ${n+1} از ${todo.length}`);
+  let hit;
+  if(nk){
+   try{
+    const q=todo[n].address, h={headers:{'Api-Key':nk}};
+    const xy=o=>o&&typeof o==='object'?(o.x&&o.y?o:Object.values(o).map(xy).find(Boolean)):null;
+    let r,j,loc;
+    try{
+     r=await fetch('https://api.neshan.org/geocoding/v1/plus?json='+encodeURIComponent(JSON.stringify({address:'تهران '+q,city:'تهران'})),h);
+     if(r.ok)loc=xy(await r.json());
+    }catch(e){}
+    if(!loc){
+     r=await fetch('https://api.neshan.org/v6/geocoding?address='+encodeURIComponent('تهران '+q),h);
+     j=await r.json();if(r.ok)loc=xy(j);
+    }
+    if(loc){todo[n].pos=[+loc.y,+loc.x];todo[n].src='neshan';await save();render()}
+    else{miss++;fail=' خطای نشان: '+r.status+' '+(j&&j.message||'')}
+   }catch(e){miss++;fail=' اتصال به نشان برقرار نشد.'}
+   continue;
+  }
+  const parts=todo[n].address.split(/[،,]/);
+  try{
+   while(parts.length&&!hit){
+    const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ir&q='+encodeURIComponent(parts.join('، ')));
+    hit=(await r.json())[0];parts.pop();
+    await new Promise(f=>setTimeout(f,1100));
+   }
+  }catch(e){}
+  if(hit){todo[n].pos=[+hit.lat,+hit.lon];await save();render()}else miss++;
+ }
+ busy=false;
+ say(!items.some(i=>i.address)?'هیچ آدرسی برای ثبت نیست.':miss?`${miss} آدرس پیدا نشد؛ دستی انتخاب کنید.`+fail:'پین‌ها تقریبی‌اند؛ قبل از حرکت بررسی کنید.');
+ const p=items.filter(i=>i.pos).map(i=>i.pos);if(p.length)map.fitBounds(p,{padding:[40,40],maxZoom:16});
+};
+</script>
+</body>
+</html>
