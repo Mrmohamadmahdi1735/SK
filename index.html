@@ -76,7 +76,7 @@ a.pick,.leaflet-container a.pick{
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#132239;color:#edf4ff}
 .leaflet-control-zoom a{background:#132239!important;color:#edf4ff!important;border-color:#344b68!important}
 #app.home #map,#app.home #live,#app.home #upd,#app.home #all,#app.home #list,#app.home #tohome,#app.home #gstat{display:none}
-#app:not(.home) :is(#tomap,#pastebox,#summary){display:none}
+#app:not(.home) :is(#tomap,#pastebox,#summary,#manual,#mform){display:none}
 #app:not([hidden]){display:flex;flex-direction:column;min-height:calc(100vh - 130px);min-height:calc(100dvh - 130px)}
 #app>*{flex-shrink:0}
 #summary,#list{margin-bottom:24px}
@@ -101,7 +101,7 @@ html.light{--bg:#f3f6fb;--fg:#14233a;--line:#c3d0e2;--field:#fff;color-scheme:li
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۲۲</small></b><button id="theme" type="button"></button><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۲۴</small></b><button id="theme" type="button"></button><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
@@ -119,6 +119,17 @@ html.light{--bg:#f3f6fb;--fg:#14233a;--line:#c3d0e2;--field:#fff;color-scheme:li
 </section>
 <section id="app" class="home" hidden>
  <label class="pick">افزودن عکس یا PDF (تا ۱۰۰ مورد)<input id="files" type="file" accept="image/*,application/pdf" multiple hidden></label>
+ <button id="manual" type="button">✍️ وارد کردن اطلاعات مشتری به صورت دستی</button>
+ <article id="mform" hidden>
+  <input id="mname" placeholder="نام گیرنده">
+  <input id="mtel" type="tel" placeholder="شماره مشتری">
+  <textarea id="maddr" rows="3" placeholder="آدرس"></textarea>
+  <input id="mpost" inputmode="numeric" placeholder="کد پستی ۱۰ رقمی">
+  <input id="mloc" dir="ltr" placeholder="35.7000, 51.3380 یا لینک نقشه">
+  <p id="merr" role="alert"></p>
+  <button id="msave" type="button">ثبت مشتری</button>
+  <button id="mcancel" type="button" class="alt">انصراف</button>
+ </article>
  <p id="status" role="status"></p>
  <button id="tomap">نمایش نقشه</button>
  <button id="tohome" class="alt">بازگشت به لیست مشتری‌ها</button>
@@ -131,12 +142,13 @@ html.light{--bg:#f3f6fb;--fg:#14233a;--line:#c3d0e2;--field:#fff;color-scheme:li
  <button id="upd">به‌روزرسانی موقعیت من</button>
  <button id="all" class="alt">نمایش همه آدرس‌ها</button>
  <button id="live" class="alt">نمایش موقعیت زنده من</button>
- <details id="keys"><summary>کلیدهای نشان</summary>
+ <details id="keys"><summary>کلیدهای نشان و پارسی‌مپ</summary>
+ <input id="pkey" type="password" placeholder="کلید پارسی‌مپ (تبدیل کد پستی)">
  <input id="mkey" type="password" placeholder="کلید نقشه وب نشان (web…)">
  <button id="mshow" class="alt">نمایش نقشه نشان</button>
  <input id="nkey" type="password" placeholder="کلید API نشان (Geocoding)">
  </details>
- <button id="geo">ثبت لوکیشن همه از روی آدرس</button>
+ <button id="geo">ثبت لوکیشن همه (کد پستی / آدرس)</button>
  <p id="gstat" role="status"></p>
  <div id="list"></div>
  <button class="alt" id="out">خروج از حساب</button>
@@ -411,6 +423,32 @@ async function read(w,file){
  if(extra){got.tel=got.tel||findTel(extra);got.raw+='\n'+extra;if(!got.address)got.address=parse(extra).address}
  return got;
 }
+// مختصات از متن لوکیشن یا لینک نقشه
+function readLoc(t){
+ let s=latin(String(t)).replace(/٫/g,'.').replace(/%2C/gi,',');
+ const m=s.match(/!3d(\d+\.\d+)!4d(\d+\.\d+)/)||s.match(/lat=(\d+\.\d+)&(?:lng|lon)=(\d+\.\d+)/)||s.match(/(\d{2}\.\d+)\s*[,،\s]\s*(\d{2}\.\d+)/);
+ if(!m)return null;
+ const a=+m[1],b=+m[2];
+ return a>=25&&a<=40&&b>=44&&b<=64?[a,b]:null;
+}
+const postal=t=>latin(String(t||'')).replace(/[\s-]/g,'');
+const openForm=on=>{$('mform').hidden=!on;$('manual').hidden=on;$('merr').textContent=''};
+const clearForm=()=>['mname','mtel','maddr','mpost','mloc'].forEach(i=>$(i).value='');
+$('manual').onclick=()=>openForm(true);
+$('mcancel').onclick=()=>{clearForm();openForm(false)};
+$('msave').onclick=async()=>{
+ const v=i=>$(i).value.trim(),err=t=>$('merr').textContent=t;
+ const address=v('maddr'),post=postal(v('mpost')),loc=v('mloc'),pos=loc?readLoc(loc):null;
+ if(items.length>=100)return err('ظرفیت ۱۰۰ مرسوله پر است.');
+ if(!address&&!post&&!loc)return err('آدرس، کد پستی یا لوکیشن را وارد کنید.');
+ if(post&&!/^\d{10}$/.test(post))return err('کد پستی باید ۱۰ رقم باشد.');
+ if(loc&&!pos)return err('مختصات خوانده نشد. عدد مختصات یا لینک کامل نقشه را وارد کنید (لینک کوتاه پشتیبانی نمی‌شود).');
+ const it={name:v('mname'),tel:latin(v('mtel')),address,post,raw:'ورود دستی',tidied:true};
+ if(pos){it.pos=pos;it.src='manual'}
+ items.push(it);await save();render();
+ clearForm();openForm(false);say('مشتری اضافه شد.');
+ if(!pos&&post&&$('pkey').value.trim())await locate(it);
+};
 function el(tag,props){return Object.assign(document.createElement(tag),props)}
 function render(){
  $('list').replaceChildren();layer.clearLayers();summary();
@@ -428,7 +466,9 @@ function render(){
   const raw=el('details');raw.append(el('summary',{textContent:'متن خوانده‌شده'}),el('p',{textContent:it.raw}));
   const num=el('input',{value:phone(it),placeholder:'شماره مشتری',type:'tel'});
   num.onchange=()=>{it.tel=num.value;save();render()};
-  card.append(name,ad,num);
+  const pc=el('input',{value:it.post||'',placeholder:'کد پستی',inputMode:'numeric'});
+  pc.onchange=()=>{it.post=postal(pc.value);if(it.src!=='manual')delete it.pos;geoNote.delete(it);save();render()};
+  card.append(name,ad,pc,num);
   if(phone(it))card.append(callLink(phone(it)));
   card.append(...geoControls(it),pin,del,raw);
   if(it.pos){
@@ -442,7 +482,7 @@ function render(){
 }
 const geoNote=new Map(); // پیام موقت هر مشتری
 // تبدیل متن آدرس به مختصات با سرویس نشان؛ خروجی: متن خطا یا خالی
-async function geocode(it,nk){
+async function geoAddr(it,nk){
  const address=it.address;
  try{
   const r=await fetch('https://api.neshan.org/v6/geocoding?address='+encodeURIComponent(clean(address)),{headers:{'Api-Key':nk}});
@@ -464,38 +504,79 @@ async function geocode(it,nk){
   return '';
  }catch(e){return 'اتصال به نشان برقرار نشد (اینترنت یا VPN)'}
 }
-function needKey(){
- const nk=$('nkey').value.trim();
- if(!nk){$('keys').open=true;say('کلید API نشان (Geocoding) را وارد کنید.');$('keys').scrollIntoView()}
- return nk;
+// مختصات را در پاسخ پارسی‌مپ پیدا می‌کند
+function findPos(o){
+ if(!o||typeof o!=='object')return null;
+ const ok=(a,b)=>a>=25&&a<=40&&b>=44&&b<=64?[a,b]:null;
+ let r=ok(+(o.lat??o.latitude??o.y),+(o.lng??o.lon??o.longitude??o.x));
+ if(!r&&Array.isArray(o.coordinates))r=ok(+o.coordinates[1],+o.coordinates[0]);
+ if(r)return r;
+ for(const v of Object.values(o)){const z=findPos(v);if(z)return z}
+ return null;
 }
+async function geoPost(it,pk){
+ const post=it.post;
+ let err='این کد پستی پیدا نشد';
+ for(const precision of['high','medium']){
+  try{
+   const r=await fetch('https://api.parsimap.ir/parcel/location?'+new URLSearchParams({key:pk,postcode:post,precision,request_id:false}));
+   if(!r.ok){err='خطای پارسی‌مپ ('+r.status+')؛ کلید و دسترسی سرویس را بررسی کنید';continue}
+   const pos=findPos(await r.json());
+   if(!pos)continue;
+   if(it.post!==post)return 'کد پستی تغییر کرد؛ دوباره بزنید';
+   it.pos=pos;it.src=precision==='high'?'post':'post-approx';
+   await save();return '';
+  }catch(e){return 'اتصال به پارسی‌مپ برقرار نشد (اینترنت یا VPN)'}
+ }
+ return err;
+}
+// اول کد پستی؛ اگر نشد، متن آدرس
+async function geocode(it){
+ const pk=$('pkey').value.trim(),nk=$('nkey').value.trim();
+ let err='';
+ if(it.post){
+  err=pk?await geoPost(it,pk):'کلید پارسی‌مپ را در بخش کلیدها وارد کنید';
+  if(!err)return '';
+ }
+ if(it.address&&nk){
+  const e2=await geoAddr(it,nk);
+  return e2||'';
+ }
+ return err||'کلید API نشان را وارد کنید';
+}
+function needKey(list){
+ const pk=$('pkey').value.trim(),nk=$('nkey').value.trim();
+ if(list.some(i=>(i.post&&pk)||(i.address&&nk)))return true;
+ $('keys').open=true;say(list.some(i=>i.post)?'کلید پارسی‌مپ را وارد کنید.':'کلید API نشان (Geocoding) را وارد کنید.');$('keys').scrollIntoView();
+ return false;
+}
+const doneMsg=it=>it.src==='post-approx'?'لوکیشن تقریبی از کد پستی ثبت شد؛ حتماً پین را بررسی کنید':'لوکیشن ثبت شد؛ پین را با آدرس تطبیق دهید';
 async function locate(it){
- if(!String(it.address||'').trim())return say('اول آدرس مشتری را وارد کنید.');
- if(it.pos&&it.src==='manual'&&!confirm('مکان دستی ثبت شده است. با نتیجه آدرس جایگزین شود؟'))return;
- const nk=needKey();if(!nk)return;
- geoNote.set(it,'در حال جستجوی آدرس…');render();
- const err=await geocode(it,nk);
- geoNote.set(it,err||'لوکیشن ثبت شد؛ پین را با آدرس تطبیق دهید');
+ if(!String(it.address||'').trim()&&!it.post)return say('اول آدرس یا کد پستی را وارد کنید.');
+ if(it.pos&&it.src==='manual'&&!confirm('مکان دستی ثبت شده است. جایگزین شود؟'))return;
+ if(!needKey([it]))return;
+ geoNote.set(it,'در حال جستجو…');render();
+ const err=await geocode(it);
+ geoNote.set(it,err||doneMsg(it));
  say(geoNote.get(it));render();
 }
 function geoControls(it){
- const b=el('button',{textContent:it.pos?'📍 ثبت دوباره لوکیشن از متن آدرس':'📍 ثبت لوکیشن از متن آدرس'});
- b.disabled=geoNote.get(it)==='در حال جستجوی آدرس…';
+ const b=el('button',{textContent:it.pos?'📍 ثبت دوباره لوکیشن':'📍 ثبت لوکیشن از کد پستی / آدرس'});
+ b.disabled=geoNote.get(it)==='در حال جستجو…';
  b.onclick=()=>locate(it);
- return [b,el('p',{textContent:geoNote.get(it)||(it.pos?'✅ لوکیشن ثبت شده':'')})];
+ return [b,el('p',{textContent:geoNote.get(it)||(it.pos?(it.src==='post-approx'?'⚠️ لوکیشن تقریبی از کد پستی':'✅ لوکیشن ثبت شده'):'')})];
 }
 $('geo').onclick=async()=>{
  if(busy)return;
- const todo=items.filter(i=>i.address&&(!i.pos||i.src!=='manual'));
+ const todo=items.filter(i=>(i.address||i.post)&&(!i.pos||i.src!=='manual'));
  if(!todo.length)return say('آدرسی برای مکان‌یابی وجود ندارد؛ یا مکان‌ها قبلاً دستی ثبت شده‌اند.');
- const nk=needKey();if(!nk)return;
+ if(!needKey(todo))return;
  busy=true;let miss=0;
- try{localStorage.setItem('nkey:'+$('who').textContent,nk)}catch(e){}
  for(let n=0;n<todo.length;n++){
-  say(`پیشنهاد مکان ${n+1} از ${todo.length}؛ آدرس کامل ارسال می‌شود`);
-  const err=await geocode(todo[n],nk);
+  say(`پیشنهاد مکان ${n+1} از ${todo.length}؛ اطلاعات ارسال می‌شود`);
+  const err=await geocode(todo[n]);
   if(err)miss++;
-  geoNote.set(todo[n],err||'لوکیشن ثبت شد؛ پین را با آدرس تطبیق دهید');
+  geoNote.set(todo[n],err||doneMsg(todo[n]));
   render();
  }
  busy=false;
@@ -506,6 +587,8 @@ $('geo').onclick=async()=>{
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 for(const id of['mkey','nkey'])$(id).addEventListener('input',()=>{try{localStorage.setItem(id,$(id).value.trim())}catch(e){}});
 navigator.storage?.persist?.();
+try{$('pkey').value=localStorage.getItem('pkey')||''}catch(e){}
+$('pkey').oninput=()=>{try{localStorage.setItem('pkey',$('pkey').value.trim())}catch(e){say('کلید ذخیره نشد')}};
 const GATE=''; // آدرس Web app
 let active=false;try{active=localStorage.getItem('activated')==='1'}catch(e){}
 if(GATE&&!active){$('gate').hidden=false;$('login').hidden=true}
@@ -549,7 +632,8 @@ function summary(){
   c.append(head);
   if(!it.name){const f=el('input',{placeholder:'نام مشتری را وارد کنید'});f.onchange=()=>{it.name=f.value.trim();save();render()};c.append(f)}
   if(it.address)c.append(el('p',{textContent:tidy(it.address)}));
-  else{const f=el('textarea',{placeholder:'آدرس مشتری را وارد کنید',rows:3});f.onchange=()=>{it.address=f.value.trim();delete it.pos;geoNote.delete(it);save()};c.append(f)}
+  else{const f=el('textarea',{placeholder:'آدرس مشتری را وارد کنید',rows:3});f.onchange=()=>{it.address=f.value.trim();if(it.src!=='manual')delete it.pos;geoNote.delete(it);save()};c.append(f)}
+  if(it.post)c.append(el('p',{textContent:'کد پستی: '+it.post}));
   if(plaque(it.address))c.append(el('span',{textContent:'پلاک '+plaque(it.address)}));
   if(n)c.append(callLink(n));
   else{const f=el('input',{type:'tel',placeholder:'شماره مشتری را وارد کنید'});f.onchange=()=>{it.tel=f.value;save();render()};c.append(f)}
