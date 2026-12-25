@@ -35,9 +35,11 @@ article{background:var(--soft);padding:10px;border-radius:12px;margin:10px 0}
  <label class="pick">افزودن عکس‌ها (تا ۱۰۰ تا)<input id="files" type="file" accept="image/*" multiple hidden></label>
  <p id="status" role="status"></p>
  <div id="map"></div>
+ <details id="keys"><summary>کلیدهای نشان</summary>
  <input id="mkey" type="password" placeholder="کلید نقشه وب نشان (web…)">
  <button id="mshow" class="alt">نمایش نقشه نشان</button>
  <input id="nkey" type="password" placeholder="کلید API نشان (Geocoding)">
+ </details>
  <button id="geo">ثبت آدرس‌ها روی نقشه</button>
  <p id="gstat" role="status"></p>
  <div id="list"></div>
@@ -75,6 +77,7 @@ $('enter').onclick=async()=>{
  try{$('mkey').value=localStorage.getItem('mkey:'+u)||''}catch(e){}
  if(!map)makeMap();
  if($('mkey').value)setTimeout(()=>$('mshow').click());
+ setTimeout(()=>{$('keys').open=!($('mkey').value&&$('nkey').value)});
  map.invalidateSize();render();
  try{$('nkey').value=localStorage.getItem('nkey:'+u)||''}catch(e){}
 };
@@ -82,6 +85,16 @@ $('out').onclick=()=>location.reload();
 
 const plaque=a=>(a.match(/پلا[کك]\s*:?\s*([0-9۰-۹]+)/)||[])[1];
 const clean=a=>a.replace(/(^|[\s،,])خ\s*\./g,'$1خیابان ').replace(/(^|[\s،,])ک\s*\./g,'$1کوچه ').replace(/(نرسیده به|بعد از|روبروی|روبه‌روی|جنب)[^،,]*[،,]/g,'');
+for(const id of['mkey','nkey'])$(id).oninput=()=>{try{localStorage.setItem(id+':'+$('who').textContent,$(id).value.trim())}catch(e){say('کلید ذخیره نشد')}};
+const latin=t=>t.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+function info(it){
+ const box=el('div',{dir:'rtl'}),tel=(latin(it.raw||'').match(/09\d{9}/)||[])[0];
+ box.append(el('b',{textContent:it.name||'بدون نام'}),el('p',{textContent:it.address}));
+ if(plaque(it.address))box.append(el('p',{textContent:'پلاک '+plaque(it.address)}));
+ if(tel)box.append(el('a',{href:'tel:'+tel,textContent:'تماس: '+tel}),el('br',{}));
+ box.append(el('a',{href:`https://www.google.com/maps/dir/?api=1&destination=${it.pos}`,target:'_blank',textContent:'مسیریابی'}));
+ return box;
+}
 function makeMap(k){
  if(map)map.remove();
  const view={center:[35.6997,51.338],zoom:12};
@@ -202,7 +215,7 @@ function render(){
   if(it.pos){
    const go=el('a',{href:`https://www.google.com/maps/dir/?api=1&destination=${it.pos}`,target:'_blank',textContent:'مسیریابی'});
    card.append(go);
-   L.marker(it.pos).addTo(layer).bindTooltip(el('span',{textContent:(it.name||'بدون نام')+(plaque(it.address)?' — پلاک '+plaque(it.address):'')}),{permanent:true,direction:'top'});
+   L.marker(it.pos).addTo(layer).bindPopup(info(it)).bindTooltip(el('span',{textContent:(it.name||'بدون نام')+(plaque(it.address)?' — پلاک '+plaque(it.address):'')}),{permanent:true,direction:'top',interactive:true});
   }
   $('list').append(card);
  });
