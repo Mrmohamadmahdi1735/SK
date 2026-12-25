@@ -5,35 +5,84 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#17479e">
+<meta name="theme-color" content="#102744">
 <title>پیک‌یار</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap">
 <style>
-:root{--bg:#fff;--fg:#17213a;--soft:#eef3fb;--blue:#17479e;--yellow:#ffc20e;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#10182b;--fg:#eef2fa;--soft:#1c2843;--blue:#3f74d1;color-scheme:dark}}
-body{margin:0;font-family:Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--fg)}
-header{background:var(--blue);color:#fff;padding:14px;border-bottom:5px solid var(--yellow);display:flex;justify-content:space-between;align-items:center}
-main{padding:14px;max-width:700px;margin:auto}
-input,textarea,button,.pick{font:inherit;box-sizing:border-box;width:100%;padding:11px;margin:5px 0;border-radius:10px;border:1px solid #8896b3;background:var(--bg);color:var(--fg)}
-button,.pick{background:var(--blue);color:#fff;border:0;display:block;text-align:center}
-.alt{background:var(--soft);color:var(--fg)}
-#map{height:60vh;border-radius:12px;margin:10px 0;direction:ltr}
-article{background:var(--soft);padding:10px;border-radius:12px;margin:10px 0}
-a.pick,.leaflet-container a.pick{background:#0b7a3b;color:#fff;font-size:18px;font-weight:700;text-decoration:none}
+
+:root{
+ --bg:#0b1220;--fg:#edf4ff;--soft:#151f32;--blue:#142b4d;
+ --accent:#20c5c7;--yellow:#f5b942;--muted:#9aabc4;
+ --line:#2b3b55;--field:#101a2b;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{
+ margin:0;font-family:Vazirmatn,Tahoma,sans-serif;
+ background:radial-gradient(ellipse at 50% -15%,#1b3858 0%,var(--bg) 58%);
+ color:var(--fg);min-height:100vh
+}
+header{
+ background:linear-gradient(120deg,#102744,#173f67 65%,#12515d);
+ color:#fff;padding:19px 16px;border-bottom:3px solid var(--accent);
+ display:flex;justify-content:space-between;align-items:center;
+ box-shadow:0 8px 26px #0005;min-height:76px
+}
+header b{font-size:20px;letter-spacing:-.3px}
+header small{display:inline-block;color:#a8f4ee;font-size:13px;margin-right:5px}
+main{padding:18px 14px 32px;max-width:720px;margin:auto}
+input,textarea,button,.pick{
+ font:inherit;width:100%;padding:13px 14px;margin:7px 0;
+ border-radius:14px;border:1px solid var(--line);
+ background:var(--field);color:var(--fg);outline:none;
+ transition:border-color .18s,background .18s,transform .18s,box-shadow .18s
+}
+input::placeholder,textarea::placeholder{color:#8293ad}
+input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #20c5c722}
+button,.pick{
+ background:linear-gradient(135deg,#147e91,#1764a1);color:#fff;border:1px solid #35bfc4;
+ display:block;text-align:center;font-weight:700;cursor:pointer;
+ box-shadow:0 5px 16px #02091666
+}
+button:active,.pick:active{transform:scale(.985)}
+button.alt{background:#17263b;color:#dcecff;border:1px solid #344b68;box-shadow:none}
+button.alt:hover{background:#203550}
+.pick{padding:17px 14px;border-radius:16px}
+#status,#gstat,#gmsg,#fpmsg{color:#9fe9df;line-height:1.9}
+#map{height:60vh;border-radius:16px;margin:14px 0;direction:ltr;border:1px solid var(--line);overflow:hidden}
+article{
+ background:linear-gradient(145deg,#17263b,#111c2e);padding:14px;
+ border:1px solid #2a405d;border-radius:17px;margin:13px 0;
+ box-shadow:0 9px 24px #0003
+}
+details{
+ background:#111d2e;border:1px solid #2a3d57;border-radius:14px;
+ padding:11px 13px;margin:10px 0
+}
+summary{cursor:pointer;color:#d8eaff;font-weight:700;padding:3px}
+a{color:#69d9dc}
+a.pick,.leaflet-container a.pick{
+ background:#087e68;color:#fff;font-size:17px;font-weight:700;
+ text-decoration:none;border:0;border-radius:12px;padding:12px
+}
 [hidden]{display:none!important}
 .cust header{all:unset;display:flex;gap:10px;align-items:center;font-size:18px}
-.cust i{font-style:normal;background:var(--yellow);color:#17213a;border-radius:50%;width:30px;height:30px;display:grid;place-items:center}
+.cust i{font-style:normal;background:var(--yellow);color:#152238;border-radius:50%;width:32px;height:32px;display:grid;place-items:center;font-weight:700}
 .cust p{line-height:2;margin:8px 0}
-.cust span{display:inline-block;border:1px solid #8896b3;border-radius:8px;padding:2px 10px}
+.cust span{display:inline-block;border:1px solid #52647e;border-radius:9px;padding:3px 11px;background:#1a2b42}
 .leaflet-popup-content{width:230px!important;line-height:1.8;text-align:right;font-family:Vazirmatn,Tahoma,sans-serif}
 .leaflet-popup-content p{margin:6px 0}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#132239;color:#edf4ff}
+.leaflet-control-zoom a{background:#132239!important;color:#edf4ff!important;border-color:#344b68!important}
 #app.home #map,#app.home #live,#app.home #upd,#app.home #all,#app.home #keys,#app.home #geo,#app.home #list,#app.home #tohome{display:none}
 #app:not(.home) :is(#tomap,#pastebox,#summary){display:none}
+@media(min-width:600px){main{padding:24px 20px 40px}header{padding-inline:24px}}
+
 </style>
 </head>
 <body>
-<header><b>پیک‌یار <small>نسخه ۱۷</small></b><span id="who" hidden></span></header>
+<header><b>پیک‌یار <small>نسخه ۱۸</small></b><span id="who" hidden></span></header>
 <main>
 <section id="gate" hidden>
  <p>برای فعال‌سازی، ایمیل مجاز را وارد کنید.</p>
