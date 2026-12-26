@@ -485,19 +485,24 @@ const geoNote=new Map(); // پیام موقت هر مشتری
 async function geoAddr(it,nk){
  const address=it.address;
  try{
-  const r=await fetch('https://api.neshan.org/v6/geocoding?address='+encodeURIComponent(clean(address)),{headers:{'Api-Key':nk}});
+  let q=clean(address);
+  if(!/(^|[\s،,.])تهران($|[\s،,.])/.test(q))q='تهران، '+q;
+  const r=await fetch('https://api.neshan.org/v6/geocoding?address='+encodeURIComponent(q),{headers:{'Api-Key':nk}});
   if(!r.ok)return 'خطای نشان ('+r.status+')؛ کلید API و سرویس Geocoding را بررسی کنید';
   const j=await r.json();
+  // همهٔ نتیجه‌ها بررسی می‌شوند و اولین نتیجهٔ داخل تهران انتخاب می‌شود
+  const found=[];
   const find=o=>{
-   if(!o||typeof o!=='object')return null;
-   if(typeof o.x==='number'&&typeof o.y==='number')return o;
-   for(const v of Object.values(o)){const z=find(v);if(z)return z}
-   return null;
+   if(!o||typeof o!=='object')return;
+   const la=+(o.latitude??o.y),ln=+(o.longitude??o.x);
+   if(la&&ln)found.push([la,ln]);
+   Object.values(o).forEach(find);
   };
-  const loc=find(j);
-  if(!loc)return 'این آدرس پیدا نشد';
-  const lat=+loc.y,lng=+loc.x;
-  if(!(lat>=35.3&&lat<=36.1&&lng>=50.9&&lng<=52.0))return 'نتیجه خارج از محدوده تهران بود';
+  find(j);
+  if(!found.length)return 'این آدرس پیدا نشد';
+  const hit=found.find(([la,ln])=>la>=35.3&&la<=36.1&&ln>=50.9&&ln<=52.0);
+  if(!hit)return 'نتیجه خارج از تهران بود ('+found[0].join(', ')+')';
+  const [lat,lng]=hit;
   if(it.address!==address)return 'آدرس تغییر کرد؛ دوباره بزنید';
   it.pos=[lat,lng];it.src='neshan-review';
   await save();
